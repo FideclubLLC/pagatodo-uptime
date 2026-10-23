@@ -1,0 +1,34 @@
+name: uptime
+
+# Chequeo EXTERNO de disponibilidad de PagaTodo: corre en un runner de GitHub (fuera de nuestra red
+# y de New Relic) cada 5 min y prueba SOLO las dos URLs públicas:
+#   https://api.pagatodo.com.do/api/ready  (200 + status ok + db up)
+#   https://www.pagatodo.com.do/           (2xx/3xx)
+# 3 intentos separados 10 s por objetivo; solo cuenta como caída si fallan los 3.
+# Aviso: si hay caída el run queda en ROJO y GitHub manda correo de "workflow run failed" a quien
+# editó por última vez la línea `cron` de este archivo (josuegrullon). Sin issues públicos a propósito.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: tests del chequeo
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: chequear API y portal públicos
+        run: |
+          set -o pipefail
+          python3 scripts/vigilante_externo.py | tee -a "$GITHUB_STEP_SUMMARY"
